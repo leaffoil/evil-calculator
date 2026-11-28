@@ -1,0 +1,33 @@
+/* Design tokens. Every colour in the app comes from here so themes
+   (Stage 3) and Evil mode (Stage 2) only need to override variables. */
+:root {
+  color-scheme: light;
+
+  --font-ui: 'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'DM Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --page-bg: #dde2e4;
+  --body-bg: #f4f6f6;
+  --body-highlight: #ffffff;
+  --body-shadow: rgba(32, 44, 50, 0.22);
+  --text: #1d2326;
+  --text-muted: #5d6b71;
+
+  --display-bg: #1b2227;
+  --display-fg: #e6f2e0;
+  --display-muted: #8a9a93;
+  --display-error: #ff9d94;
+
+  --key-digit-bg: #ffffff;
+  --key-digit-fg: #1d2326;
+  --key-function-bg: #d3dadd;
+  --key-function-fg: #1d2326;
+  --key-operator-bg: #2a3236;
+  --key-operator-fg: #f4f6f6;
+  --key-equals-bg: #17835a;
+  --key-equals-fg: #ffffff;
+  --key-edge: rgba(29, 35, 38, 0.22);
+  --focus-ring: #2f6fed;
+
+  --transition-fast: 120ms ease;
+}
