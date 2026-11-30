@@ -31,3 +31,21 @@
 
   --transition-fast: 120ms ease;
 }
+
+/* Evil accents (hidden mode). Overrides the tokens above only while active. */
+[data-mode="evil"] {
+  --key-digit-bg: #fff5f5;
+  --key-digit-fg: #5a1212;
+  --key-function-bg: #f7d5d5;
+  --key-function-fg: #5a1212;
+  --key-operator-bg: #8f1d1d;
+  --key-operator-fg: #fff5f5;
+  --key-equals-bg: #c62828;
+  --key-equals-fg: #ffffff;
+  --key-edge: rgba(90, 18, 18, 0.28);
+  --display-bg: #2a1111;
+  --display-fg: #ffe3e3;
+  --display-muted: #c98f8f;
+  --display-error: #ff9d94;
+  --focus-ring: #c62828;
+}

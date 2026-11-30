@@ -136,10 +136,18 @@ describe('evil module', () => {
     assertValidLayout(reset);
   });
 
-  test('fake does not build pity', () => {
-    const evil = createEvilModule({}, () => 0.95);
-    evil.roll(makeLayoutMap(), 'clear');
-    assert.equal(evil.pityCounter, 0);
+  test('a fake resets the dodge streak (pity counter)', () => {
+    // Documented behaviour: a fake press registers normally and resets the
+    // consecutive-dodge counter, so the pity rule does not fire right after it.
+    let r = () => 0.1; // teleport first
+    const evil = createEvilModule({}, () => r());
+    let layout = makeLayoutMap();
+    layout = evil.roll(layout, 'clear').layout;
+    assert.equal(evil.pityCounter, 1);
+    r = () => 0.95; // then a fake
+    const result = evil.roll(layout, 'clear');
+    assert.equal(result.move, 'fake');
+    assert.equal(evil.pityCounter, 0, 'fake clears the accumulated dodges');
   });
 
   test('unknown button is rejected', () => {

@@ -1,8 +1,8 @@
 # Evil Calculator
 
-A calculator that works. Soon it will also have an Evil Mode where the buttons run away.
+A calculator that works. It also hides a secret mode where the buttons run away.
 
-**Status:** Stage 1 of 5 complete (normal calculator). Evil Mode, themes and effects come next.
+**Status:** Stage 2 of 5 complete. Themes and effects come next.
 
 ## Run it
 
@@ -19,7 +19,7 @@ To get one file you can double-click, run `npm run build:single` and open `dist/
 ## Test it
 
 ```sh
-npm test                        # 46 unit tests (Node 20+, no packages needed)
+npm test                        # 73 unit tests (Node 20+, no packages needed)
 node tests/e2e.cjs              # optional browser checks, needs Playwright and a running server
 ```
 
@@ -39,6 +39,8 @@ static site (no framework, no build command, output directory `.`).
 - Delete removes the last digit, or the last operator if you just typed one.
 - Keyboard: `0-9 . + - * x / = Enter Backspace Escape c %`. Enter always means equals,
   even if a button has focus. Space activates a focused button.
+- There is a hidden easter-egg mode; the app otherwise behaves exactly like a normal calculator.
+  (Its trigger is deliberately not documented.)
 
 ## Layout
 
@@ -50,10 +52,13 @@ css/calculator.css    display and keys
 js/engine.js          arithmetic with precedence, no DOM
 js/format.js          number formatting
 js/calculator.js      input state machine, no DOM
-js/buttons.js         button definitions and grid positions
+js/buttons.js         button definitions
+js/layout.js          grid constants and default layout
+js/secret.js          hidden-mode sequence detector (no DOM)
+js/evil.js            dodge behaviour and layout moves (no DOM)
 js/keyboard.js        key to action mapping
 js/ui.js              DOM building and rendering
 js/main.js            wires it together
-tests/                unit tests and browser checks
+tests/                unit tests and browser checks (tests/e2e.cjs)
 scripts/bundle.mjs    builds the single-file version
 ```
