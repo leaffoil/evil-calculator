@@ -4,10 +4,8 @@ A calculator that works. It also hides a secret mode where the buttons run away.
 
 **Status:** Complete.
 
-## Try it
 **Live demo:** https://evil-calculator-omega.vercel.app/
 
-It's just static files, so upload the folder to GitHub Pages or Vercel. No build step is needed.
 
 ## What it can do
 
