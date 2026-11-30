@@ -132,3 +132,78 @@
   .calculator { padding: 14px; border-radius: 26px; --gap: 8px; }
   .display { padding: 12px 14px; }
 }
+
+/* ---------- Evil Mode (Stage 2) ---------- */
+
+/* Header controls */
+.calculator__mode-toggle,
+.calculator__reset-layout {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--key-function-bg);
+  color: var(--key-function-fg);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.calculator__chaos-counter {
+  min-width: 1.5em;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Red accent overrides when the card is in Evil Mode */
+.calculator[data-mode="evil"] {
+  --key-digit-bg: #fff5f5;
+  --key-digit-fg: #5a1212;
+  --key-function-bg: #f7d5d5;
+  --key-function-fg: #5a1212;
+  --key-operator-bg: #8f1d1d;
+  --key-operator-fg: #fff5f5;
+  --key-equals-bg: #c62828;
+  --key-equals-fg: #ffffff;
+  --display-bg: #2a1111;
+  --display-fg: #ffe3e3;
+  --display-muted: #c98f8f;
+  --display-error: #ff9d94;
+  --focus-ring: #c62828;
+  --key-edge: rgba(90, 18, 18, 0.28);
+}
+.calculator[data-mode="evil"] .calculator__mode-toggle {
+  background: #c62828;
+  color: #ffffff;
+}
+.calculator[data-mode="evil"] .calculator__chaos-counter {
+  color: #c62828;
+  font-weight: 700;
+}
+
+/* Brief shake / red flash when a button dodges a press */
+.key.evil-dodged {
+  animation: evil-dodge 250ms ease;
+  z-index: 2;
+}
+@keyframes evil-dodge {
+  0%   { transform: translate(0, 0); }
+  20%  { transform: translate(-3px, 1px); background: #ff5252; }
+  40%  { transform: translate(3px, -1px); }
+  60%  { transform: translate(-2px, 2px); }
+  80%  { transform: translate(2px, -1px); }
+  100% { transform: translate(0, 0); }
+}
+
+/* FLIP moves run in ~250ms; reduced-motion users get instant repositioning. */
+@media (prefers-reduced-motion: reduce) {
+  .key.evil-dodged { animation: none; }
+  .key { transition: none !important; }
+}
