@@ -158,6 +158,24 @@
   font-weight: 700;
   color: #c62828;
 }
+.calculator__mute {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  background: var(--key-function-bg);
+  color: var(--key-function-fg);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.calculator__mute[aria-pressed="true"] {
+  background: #8f1d1d;
+  color: #fff5f5;
+}
 .calculator__reset-layout {
   min-width: 44px;
   min-height: 28px;

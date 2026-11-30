@@ -40,6 +40,86 @@ async function check(name, fn) {
     return { page, errors, context };
   }
 
+  // Open a page with a spying Web Audio stub installed before any app code runs.
+  async function openSoundPage(viewport = { width: 1280, height: 800 }) {
+    const context = await browser.newContext({ viewport });
+    await context.addInitScript(() => {
+      const spy = {
+        contexts: 0, oscillators: 0, buffers: 0, freqs: [], gains: [], resumes: 0,
+      };
+      window.__audioSpy = spy;
+      class FakeParam {
+        constructor() { this.value = 0; }
+        setValueAtTime(v) { this.value = v; }
+        linearRampToValueAtTime(v) { this.value = v; }
+        exponentialRampToValueAtTime(v) { this.value = v; }
+      }
+      class FakeCtx {
+        constructor() {
+          spy.contexts++;
+          this.currentTime = 0;
+          this.sampleRate = 44100;
+          this.state = 'suspended';
+          this.destination = { id: 'dest' };
+          FakeCtx.instances.push(this);
+        }
+        createGain() {
+          const n = { gain: new FakeParam(), connect: () => {} };
+          spy.gains.push(n);
+          return n;
+        }
+        createOscillator() {
+          spy.oscillators++;
+          const freq = new FakeParam();
+          let value = 0;
+          Object.defineProperty(freq, 'value', {
+            get() { return value; },
+            set(v) { value = v; spy.freqs.push(v); },
+          });
+          const origSet = freq.setValueAtTime.bind(freq);
+          freq.setValueAtTime = (v, t) => { origSet(v, t); spy.freqs.push(v); };
+          const origRamp = freq.linearRampToValueAtTime.bind(freq);
+          freq.linearRampToValueAtTime = (v, t) => { origRamp(v, t); spy.freqs.push(v); };
+          return {
+            type: 'sine', frequency: freq, detune: new FakeParam(),
+            connect: () => {}, start: () => {}, stop: () => {},
+          };
+        }
+        createBuffer(ch, len, rate) {
+          spy.buffers++;
+          const data = new Float32Array(len);
+          return { getChannelData: () => data };
+        }
+        createBufferSource() {
+          return { buffer: null, connect: () => {}, start: () => {}, stop: () => {} };
+        }
+        createBiquadFilter() {
+          const freq = new FakeParam();
+          let value = 0;
+          Object.defineProperty(freq, 'value', {
+            get() { return value; },
+            set(v) { value = v; spy.freqs.push(v); },
+          });
+          return { type: '', frequency: freq, Q: new FakeParam(), connect: () => {} };
+        }
+        resume() { this.state = 'running'; spy.resumes++; }
+      }
+      FakeCtx.instances = [];
+      window.AudioContext = FakeCtx;
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => {
+      if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)|ERR_|Failed to load resource/.test(m.text())) {
+        errors.push(m.text());
+      }
+    });
+    await page.goto(URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.keypad .key');
+    return { page, errors, context, spy: () => page.evaluate(() => ({ ...window.__audioSpy, freqs: [...window.__audioSpy.freqs] })) };
+  }
+
   const click = (page, id) => page.click(`[data-id="${id}"]`);
   const tap = (page, id) => page.tap(`[data-id="${id}"]`);
   const press = async (page, keys, tapFn = click) => {
@@ -405,6 +485,102 @@ async function check(name, fn) {
 
     await m.context.close();
   }
+
+  // ---------------- sound effects ----------------
+  const audio = await openSoundPage();
+  const ap = audio.page;
+
+  await check('sound: no AudioContext created before first interaction', async () => {
+    const s = await audio.spy();
+    assert.equal(s.contexts, 0);
+    assert.equal(s.oscillators, 0);
+  });
+
+  await check('sound: a registered press in Normal Mode plays a soft tick', async () => {
+    await click(ap, 'digit-5');
+    const s = await audio.spy();
+    assert.equal(s.contexts, 1, 'context created lazily on first press');
+    assert.ok(s.oscillators >= 1, 'an oscillator was created');
+    assert.ok(s.resumes >= 1, 'a suspended context was resumed');
+    assert.ok(s.freqs.some((f) => f > 0), 'a frequency was set');
+  });
+
+  await check('sound: entering Evil Mode plays a sting and shows the mute button', async () => {
+    await secret(ap);
+    assert.equal(await mode(ap), 'evil');
+    assert.equal(await ap.locator('.calculator__mute').isVisible(), true);
+    assert.equal(await ap.locator('.calculator__mute').getAttribute('aria-pressed'), 'false');
+    const s = await audio.spy();
+    assert.ok(s.oscillators + s.buffers > 2, 'the transition added voices');
+  });
+
+  await check('sound: mute button exists only in Evil Mode and silences output', async () => {
+    await ap.click('.calculator__mute');
+    assert.equal(await ap.locator('.calculator__mute').getAttribute('aria-pressed'), 'true');
+    const before = await audio.spy();
+    for (const id of ['digit-7', 'clear', 'equals', 'digit-3']) await click(ap, id);
+    const after = await audio.spy();
+    assert.equal(after.oscillators, before.oscillators, 'no new oscillators while muted');
+    assert.equal(after.buffers, before.buffers, 'no new noise buffers while muted');
+  });
+
+  await check('sound: mute setting survives a reload', async () => {
+    await ap.reload({ waitUntil: 'domcontentloaded' });
+    await ap.waitForSelector('.keypad .key');
+    await secret(ap); // re-enter Evil (display cleared)
+    assert.equal(await mode(ap), 'evil');
+    assert.equal(await ap.locator('.calculator__mute').getAttribute('aria-pressed'), 'true', 'still muted');
+    // unmute for the remaining checks
+    await ap.click('.calculator__mute');
+    assert.equal(await ap.locator('.calculator__mute').getAttribute('aria-pressed'), 'false');
+  });
+
+  await check('sound: a dodge plays a sound and never changes the display', async () => {
+    await ap.keyboard.press('Escape');
+    const displayBefore = await value(ap);
+    let sawDodge = false;
+    for (let i = 0; i < 40; i++) {
+      const before = await audio.spy();
+      await ap.dispatchEvent('[data-id="digit-7"]', 'pointerdown', { bubbles: true });
+      const dodged = await ap.$eval('[data-id="digit-7"]', (b) => b.dataset.evilDodged === '1');
+      if (dodged) {
+        sawDodge = true;
+        assert.equal(await value(ap), displayBefore, 'dodged press did not change display');
+        const after = await audio.spy();
+        assert.ok(after.oscillators + after.buffers > before.oscillators + before.buffers, 'dodge made sound');
+      }
+      await ap.dispatchEvent('[data-id="digit-7"]', 'pointerup', { bubbles: true });
+    }
+    assert.ok(sawDodge, 'at least one dodge occurred');
+  });
+
+  await check('sound: 20 rapid presses do not all use one frequency', async () => {
+    const before = await audio.spy();
+    for (let i = 0; i < 20; i++) await ap.keyboard.press('7');
+    const after = await audio.spy();
+    const fresh = after.freqs.slice(before.freqs.length);
+    // Some presses are fake/pity and replace the ordinary tick, so there may
+    // be fewer than 20 entries — what matters is that pitches actually vary.
+    assert.ok(fresh.length >= 10, 'presses produced several frequencies');
+    assert.ok(new Set(fresh.map((f) => Math.round(f))).size > 3, 'pitches varied across presses');
+  });
+
+  await check('sound: no console errors with sound enabled', () => assert.deepEqual(audio.errors, []));
+
+  await check('sound: calculations stay correct through rapid presses in both modes', async () => {
+    await ap.keyboard.press('Escape');
+    await ap.keyboard.type('2+3*4');
+    await ap.keyboard.press('Enter');
+    assert.equal(await value(ap), '14', 'Evil Mode');
+    await secretUntilModeChange(ap);
+    assert.equal(await mode(ap), null);
+    await ap.keyboard.press('Escape');
+    await ap.keyboard.type('2+3*4');
+    await ap.keyboard.press('Enter');
+    assert.equal(await value(ap), '14', 'Normal Mode');
+  });
+
+  await audio.context.close();
 
   await browser.close();
 

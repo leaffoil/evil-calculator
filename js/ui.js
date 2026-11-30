@@ -22,11 +22,11 @@ function makeEvilLayout() {
  * Create the calculator UI.
  *
  * @param {HTMLElement} root
- * @param {{ onAction: function, onResetLayout: function }} opts
+ * @param {{ onAction: function, onResetLayout: function, onToggleMute: function }} opts
  * @returns {object} API: render, flash, setLayout, setModeUI, updateChaosCounter,
- *                       playTransition, elements
+ *                       playTransition, setMuted, elements
  */
-export function createUI(root, { onAction, onResetLayout }) {
+export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
   const card = el('section', 'calculator', { 'aria-label': 'Calculator' });
 
   // --- Header. In Normal Mode it looks exactly like Stage 1 (title only). ---
@@ -50,7 +50,19 @@ export function createUI(root, { onAction, onResetLayout }) {
   resetBtn.textContent = 'Layout';
   resetBtn.addEventListener('click', () => onResetLayout());
 
-  evilControls.append(indicator, chaosCounter, resetBtn);
+  // Mute toggle — only ever visible alongside the other Evil-only controls.
+  const muteBtn = el('button', 'calculator__mute', {
+    type: 'button',
+    'aria-label': 'Mute sound',
+    'aria-pressed': 'false',
+  });
+  muteBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
+  muteBtn.addEventListener('click', () => onToggleMute());
+
+  evilControls.append(indicator, chaosCounter, muteBtn, resetBtn);
   bar.append(title, evilControls);
 
   const display = el('div', 'display');
@@ -158,6 +170,20 @@ export function createUI(root, { onAction, onResetLayout }) {
     chaosCounter.textContent = String(count);
   }
 
+  /** Reflect the saved mute state on the speaker button. */
+  function setMuted(muted) {
+    muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+    muteBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M11 5 6 9H3v6h3l5 4z"/>' +
+      (muted
+        ? '<path d="m16 9 5 6m0-6-5 6"/>'
+        : '<path d="M15.5 8.5a5 5 0 0 1 0 7"/>') +
+      '</svg>';
+  }
+
   /** Brief transition when the hidden mode changes. */
   function playTransition(toEvil) {
     const cls = toEvil ? 'mode-transition--evil' : 'mode-transition--normal';
@@ -203,6 +229,7 @@ export function createUI(root, { onAction, onResetLayout }) {
     setModeUI,
     updateChaosCounter,
     playTransition,
+    setMuted,
     elements: { card, display, pad, bar },
   };
 }

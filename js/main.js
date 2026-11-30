@@ -8,6 +8,7 @@ import { createUI } from './ui.js';
 import { attachKeyboard } from './keyboard.js';
 import { createEvilModule } from './evil.js';
 import { createSequenceDetector, SECRET_WINDOW_MS } from './secret.js';
+import { createSoundSystem } from './sound.js';
 import { DEFAULT_LAYOUT } from './layout.js';
 
 const calculator = createCalculator();
@@ -17,18 +18,36 @@ let evilModule = null;
 let currentLayout = null; // Map used only in Evil Mode
 let evilModeOn = false;
 let chaosTotal = 0;
+let skipNextTick = false; // fake/pity sounds replace the generic press tick
 
 const secret = createSequenceDetector({ key: '6', count: 6, windowMs: SECRET_WINDOW_MS });
+const sound = createSoundSystem();
 
 const ui = createUI(document.getElementById('app'), {
   onAction: handleAction,
   onResetLayout: () => switchMode('normal'),
+  onToggleMute: () => {
+    sound.setMuted(!sound.muted);
+    ui.setMuted(sound.muted);
+  },
 });
+ui.setMuted(sound.muted);
 
 /** The single path for calculator actions (on-screen clicks and keyboard). */
 function handleAction(action) {
   const view = calculator.dispatch(action);
   ui.render(view);
+
+  // Sound is a side effect only — it never influences the calculator result.
+  if (view.isError) {
+    sound.play('error');
+  } else if (skipNextTick) {
+    skipNextTick = false; // a fake/pity sound already covered this press
+  } else {
+    sound.play(evilModeOn ? 'tickEvil' : 'tickNormal', {
+      keyDigit: action.type === 'digit' ? action.value : undefined,
+    });
+  }
 
   // Only *registered* presses feed the hidden sequence. Dodged pointer presses
   // never reach this function, so they neither advance nor reset the streak.
@@ -58,12 +77,25 @@ function switchMode(mode) {
   ui.updateChaosCounter(chaosTotal);
   ui.setModeUI(mode);
   ui.playTransition(toEvil);
+  sound.play(toEvil ? 'enterEvil' : 'leaveEvil');
 }
 
 /** Process one press in Evil Mode before the click fires. */
 function processEvilPress(buttonId) {
   const result = evilModule.roll(currentLayout, buttonId);
   currentLayout = result.layout;
+
+  // A dodge/fake/pity sound replaces the ordinary press tick.
+  const dodgeSounds = { teleport: 'dodgeTeleport', swap: 'dodgeSwap', dodgeSeq: 'dodgeSeq' };
+  if (dodgeSounds[result.move]) {
+    sound.play(dodgeSounds[result.move]);
+  } else if (result.move === 'fake') {
+    sound.play('fake');
+    skipNextTick = true;
+  } else if (result.pityTriggered) {
+    sound.play('pity');
+    skipNextTick = true;
+  }
 
   // Dodges physically move keys; fake/goThrough leave positions unchanged.
   ui.setLayout(currentLayout, { animate: result.moved });

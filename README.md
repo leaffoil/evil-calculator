@@ -41,6 +41,11 @@ static site (no framework, no build command, output directory `.`).
   even if a button has focus. Space activates a focused button.
 - There is a hidden easter-egg mode; the app otherwise behaves exactly like a normal calculator.
   (Its trigger is deliberately not documented.)
+- Sound is generated with the Web Audio API (no files, no dependencies). Presses play a
+  soft tick; the hidden mode adds character sounds. A speaker button toggles mute while
+  that mode is active, and the choice is remembered. All sound settings — master volume,
+  per-sound gains, base frequencies, pitch ranges/scales and durations — are in the
+  `RECIPES` table and constants at the top of `js/sound.js`.
 
 ## Layout
 
@@ -56,6 +61,7 @@ js/buttons.js         button definitions
 js/layout.js          grid constants and default layout
 js/secret.js          hidden-mode sequence detector (no DOM)
 js/evil.js            dodge behaviour and layout moves (no DOM)
+js/sound.js           Web Audio sound effects (no audio files, no DOM)
 js/keyboard.js        key to action mapping
 js/ui.js              DOM building and rendering
 js/main.js            wires it together
