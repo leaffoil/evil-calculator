@@ -36,6 +36,30 @@ const code = ordered.map(({ path, source }) => {
 }).join('\n\n');
 
 let html = read('index.html');
+
+// Inline favicon assets as data URIs so the built file stays self-contained
+// and works when opened directly from disk (file://).
+const assetUri = (path, mime) =>
+  `data:${mime};base64,${readFileSync(join(root, path)).toString('base64')}`;
+const faviconUris = [
+  ['assets/favicon.ico', 'image/x-icon'],
+  ['assets/favicon-32x32.png', 'image/png'],
+  ['assets/favicon-16x16.png', 'image/png'],
+  ['assets/apple-touch-icon.png', 'image/png'],
+];
+for (const [path, mime] of faviconUris) {
+  html = html.replace(`href="${path}"`, `href="${assetUri(path, mime)}"`);
+}
+// The web manifest also refers to icon files; inline those and the manifest itself.
+const manifest = JSON.parse(read('assets/site.webmanifest'));
+manifest.icons = manifest.icons.map((icon) => ({
+  ...icon,
+  src: assetUri(join('assets', icon.src), 'image/png'),
+}));
+const manifestUri =
+  `data:application/manifest+json;base64,${Buffer.from(JSON.stringify(manifest)).toString('base64')}`;
+html = html.replace('href="assets/site.webmanifest"', `href="${manifestUri}"`);
+
 html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) => `<style>\n${read(href).trim()}\n</style>`);
 html = html.replace(/<script type="module" src="js\/main\.js"><\/script>\n?/, '');
 html = html.replace('</body>', `<script>\n(() => {\n'use strict';\n${code}\n})();\n</script>\n</body>`);
