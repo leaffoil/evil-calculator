@@ -2,6 +2,9 @@
 import { BUTTONS, actionKey } from './buttons.js';
 import { DEFAULT_LAYOUT, validateLayout } from './layout.js';
 
+/** How long a taunt stays on screen before fading out. */
+const TAUNT_VISIBLE_MS = 2000;
+
 function el(tag, className, attrs = {}) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -68,7 +71,13 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
   const display = el('div', 'display');
   const expressionLine = el('div', 'display__expression', { 'aria-hidden': 'true' });
   const valueLine = el('output', 'display__value', { 'aria-live': 'polite', 'aria-atomic': 'true' });
-  display.append(expressionLine, valueLine);
+  // Evil Mode taunt pill. It is absolutely positioned so it never shifts the
+  // keypad, and it only appears while the card is in Evil Mode.
+  const tauntLine = el('div', 'calculator__taunt', {
+    'aria-live': 'polite',
+    'aria-atomic': 'true',
+  });
+  display.append(expressionLine, valueLine, tauntLine);
 
   const pad = el('div', 'keypad');
   const buttonsByKey = new Map();
@@ -184,6 +193,47 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
       '</svg>';
   }
 
+  let tauntTimer = null;
+  let tauntClearTimer = null;
+
+  /** Show a taunt, replacing any current one, then fade it out automatically. */
+  function showTaunt(text) {
+    if (!text) {
+      clearTaunt();
+      return;
+    }
+    if (tauntTimer !== null) clearTimeout(tauntTimer);
+    if (tauntClearTimer !== null) clearTimeout(tauntClearTimer);
+    tauntClearTimer = null;
+    tauntLine.textContent = text;
+    tauntLine.classList.remove('is-visible');
+    void tauntLine.offsetWidth; // restart the fade if one is already running
+    tauntLine.classList.add('is-visible');
+    tauntTimer = setTimeout(() => {
+      tauntTimer = null;
+      tauntLine.classList.remove('is-visible');
+      // Let the fade finish before emptying the polite live region.
+      tauntClearTimer = setTimeout(() => {
+        tauntClearTimer = null;
+        if (!tauntLine.classList.contains('is-visible')) tauntLine.textContent = '';
+      }, 220);
+    }, TAUNT_VISIBLE_MS);
+  }
+
+  /** Hide the current taunt immediately (also cancels its timers). */
+  function clearTaunt() {
+    if (tauntTimer !== null) {
+      clearTimeout(tauntTimer);
+      tauntTimer = null;
+    }
+    if (tauntClearTimer !== null) {
+      clearTimeout(tauntClearTimer);
+      tauntClearTimer = null;
+    }
+    tauntLine.classList.remove('is-visible');
+    tauntLine.textContent = '';
+  }
+
   /** Brief transition when the hidden mode changes. */
   function playTransition(toEvil) {
     const cls = toEvil ? 'mode-transition--evil' : 'mode-transition--normal';
@@ -230,6 +280,8 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
     updateChaosCounter,
     playTransition,
     setMuted,
+    showTaunt,
+    clearTaunt,
     elements: { card, display, pad, bar },
   };
 }

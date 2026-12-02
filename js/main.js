@@ -9,6 +9,7 @@ import { attachKeyboard } from './keyboard.js';
 import { createEvilModule } from './evil.js';
 import { createSequenceDetector, SECRET_WINDOW_MS } from './secret.js';
 import { createSoundSystem } from './sound.js';
+import { createTauntPicker } from './taunts.js';
 import { DEFAULT_LAYOUT } from './layout.js';
 
 const calculator = createCalculator();
@@ -22,6 +23,7 @@ let skipNextTick = false; // fake/pity sounds replace the generic press tick
 
 const secret = createSequenceDetector({ key: '6', count: 6, windowMs: SECRET_WINDOW_MS });
 const sound = createSoundSystem();
+const taunts = createTauntPicker();
 
 const ui = createUI(document.getElementById('app'), {
   onAction: handleAction,
@@ -59,7 +61,11 @@ function switchMode(mode) {
   const toEvil = mode === 'evil';
   evilModeOn = toEvil;
 
-  // Clear the calculator so the "666666" streak is not left on screen.
+  // Each mode switch starts a fresh taunt session (milestones included).
+  taunts.reset();
+  ui.clearTaunt();
+
+  // Clear the calculator so a fresh session starts on a clean display.
   ui.render(calculator.dispatch({ type: 'clear' }));
 
   if (toEvil) {
@@ -78,6 +84,12 @@ function switchMode(mode) {
   ui.setModeUI(mode);
   ui.playTransition(toEvil);
   sound.play(toEvil ? 'enterEvil' : 'leaveEvil');
+
+  // One welcome taunt when entering; nothing is said on the way out.
+  if (toEvil) {
+    const welcome = taunts.pick({ welcome: true });
+    if (welcome) ui.showTaunt(welcome);
+  }
 }
 
 /** Process one press in Evil Mode before the click fires. */
@@ -105,6 +117,14 @@ function processEvilPress(buttonId) {
     chaosTotal++;
     ui.updateChaosCounter(chaosTotal);
   }
+
+  // React to what just happened. Milestones see the updated chaos total.
+  const taunt = taunts.pick({
+    move: result.move,
+    pityTriggered: result.pityTriggered,
+    chaosTotal,
+  });
+  if (taunt) ui.showTaunt(taunt);
 
   return result.registers;
 }

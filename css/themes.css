@@ -29,6 +29,10 @@
   --key-edge: rgba(29, 35, 38, 0.22);
   --focus-ring: #2f6fed;
 
+  --taunt-bg: rgba(255, 255, 255, 0.94);
+  --taunt-fg: #1d2326;
+  --taunt-border: rgba(29, 35, 38, 0.14);
+
   --transition-fast: 120ms ease;
 }
 
@@ -48,4 +52,8 @@
   --display-muted: #c98f8f;
   --display-error: #ff9d94;
   --focus-ring: #c62828;
+
+  --taunt-bg: #ffe3e3;
+  --taunt-fg: #5a1212;
+  --taunt-border: rgba(255, 227, 227, 0.35);
 }

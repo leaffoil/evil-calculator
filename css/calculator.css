@@ -32,6 +32,7 @@
 /* ---------- Display ---------- */
 
 .display {
+  position: relative;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -74,6 +75,37 @@
   font-family: var(--font-ui);
   font-size: 1.5rem;
   font-weight: 600;
+}
+
+/* Evil Mode taunt pill. Absolutely positioned so it never moves the keys. */
+.calculator__taunt {
+  display: none;
+  position: absolute;
+  top: 8px;
+  left: 14px;
+  z-index: 2;
+  max-width: 64%;
+  padding: 4px 9px;
+  border: 1px solid var(--taunt-border);
+  border-radius: 999px;
+  background: var(--taunt-bg);
+  color: var(--taunt-fg);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+.calculator[data-mode="evil"] .calculator__taunt {
+  display: block;
+}
+.calculator__taunt.is-visible {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 /* ---------- Keypad ---------- */
@@ -227,4 +259,5 @@
   .mode-transition--evil,
   .mode-transition--normal { animation: none; }
   .key { transition: none !important; }
+  .calculator__taunt { transition: none; }
 }
