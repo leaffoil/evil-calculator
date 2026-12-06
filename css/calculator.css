@@ -268,7 +268,6 @@
   border-radius: 50%;
   background: var(--aggression-color);
   transform: translate(var(--look-x, 0), var(--look-y, 0));
-  transition: transform 140ms ease;
 }
 .calculator__eye-lid {
   position: absolute;

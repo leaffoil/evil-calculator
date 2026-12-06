@@ -9,6 +9,7 @@ const SHOTS = process.env.SHOTS || '/tmp/shots';
 require('node:fs').mkdirSync(SHOTS, { recursive: true });
 
 const results = [];
+let calmPupilX = 0;
 async function check(name, fn) {
   try {
     await fn();
@@ -129,6 +130,16 @@ async function check(name, fn) {
   const value = (page) => page.textContent('.display__value');
   const expr = (page) => page.textContent('.display__expression');
   const mode = (page) => page.getAttribute('.calculator', 'data-mode');
+
+  const pupilOffset = (page) => page.$eval('.calculator__eye-pupil', (p) => {
+    const m = new DOMMatrixReadOnly(getComputedStyle(p).transform);
+    return { x: m.m41, y: m.m42 };
+  });
+  const pupilRadius = (page) => page.evaluate(() => {
+    const eye = document.querySelector('.calculator__eye').getBoundingClientRect();
+    const pupil = document.querySelector('.calculator__eye-pupil').getBoundingClientRect();
+    return Math.min((eye.width - pupil.width) / 2, (eye.height - pupil.height) / 2) - 0.5;
+  });
 
   // Six 6s quickly, via clicks or keyboard, optionally with a tap helper.
   const secret = async (page, tapFn = click) => {
@@ -307,6 +318,33 @@ async function check(name, fn) {
     assert.ok(a.eyeWidth > 0, 'eye is visible at zero aggression');
   });
 
+  await check('pupil: follows the cursor with eased movement', async () => {
+    const box = await page.$eval('.calculator__eye', (e) => e.getBoundingClientRect().toJSON());
+    await page.mouse.move(box.x - 250, box.y + box.height / 2);
+    await page.waitForTimeout(650);
+    const left = await pupilOffset(page);
+    await page.mouse.move(box.x + box.width + 250, box.y + box.height / 2);
+    await page.waitForTimeout(650);
+    const right = await pupilOffset(page);
+    assert.ok(left.x < -0.4, `pupil should look left, got ${left.x}`);
+    assert.ok(right.x > 0.4, `pupil should look right, got ${right.x}`);
+    calmPupilX = right.x;
+  });
+
+  await check('pupil: drifts idly when the cursor stops', async () => {
+    const box = await page.$eval('.calculator__eye', (e) => e.getBoundingClientRect().toJSON());
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(1000); // settle near centre, before the first idle drift
+    const start = await pupilOffset(page);
+    let maxDelta = 0;
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(250);
+      const p = await pupilOffset(page);
+      maxDelta = Math.max(maxDelta, Math.hypot(p.x - start.x, p.y - start.y));
+    }
+    assert.ok(maxDelta > 0.2, `idle drift should move the pupil (max ${maxDelta.toFixed(2)}px)`);
+  });
+
   await check('aggression: all five states render as dodges pile up', async () => {
     const seen = new Set();
     for (let i = 0; i < 120; i++) {
@@ -324,6 +362,33 @@ async function check(name, fn) {
     assert.equal(final.state, 'furious');
     assert.equal(final.label, 'FURIOUS');
     assert.ok(final.eyeWidth > 0, 'eye stays visible at full aggression');
+  });
+
+  await check('pupil: aggression increases tracking reach', async () => {
+    const box = await page.$eval('.calculator__eye', (e) => e.getBoundingClientRect().toJSON());
+    await page.mouse.move(box.x + box.width + 250, box.y + box.height / 2);
+    await page.waitForTimeout(650);
+    const furious = await pupilOffset(page);
+    assert.ok(furious.x > calmPupilX + 0.5,
+      `furious reach ${furious.x.toFixed(2)} should exceed calm ${calmPupilX.toFixed(2)}`);
+  });
+
+  await check('pupil: stays inside the eye at every corner', async () => {
+    const limit = await pupilRadius(page);
+    const box = await page.$eval('.calculator__eye', (e) => e.getBoundingClientRect().toJSON());
+    const corners = [
+      [box.x - 400, box.y - 400],
+      [box.x + box.width + 400, box.y - 400],
+      [box.x - 400, box.y + box.height + 400],
+      [box.x + box.width + 400, box.y + box.height + 400],
+    ];
+    for (const [x, y] of corners) {
+      await page.mouse.move(x, y);
+      await page.waitForTimeout(500);
+      const p = await pupilOffset(page);
+      assert.ok(Math.hypot(p.x, p.y) <= limit + 0.6,
+        `offset ${JSON.stringify(p)} exceeded ${limit.toFixed(2)}`);
+    }
   });
 
   await check('aggression: fades when idle and recovers on interaction', async () => {
@@ -665,6 +730,33 @@ async function check(name, fn) {
   });
 
   await audio.context.close();
+
+  // ---------------- reduced motion ----------------
+  const reduced = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    reducedMotion: 'reduce',
+  });
+  const rp = await reduced.newPage();
+  const reducedErrors = [];
+  rp.on('pageerror', (e) => reducedErrors.push(e.message));
+  await rp.goto(URL, { waitUntil: 'domcontentloaded' });
+  await rp.waitForSelector('.keypad .key');
+
+  await check('pupil: reduced motion keeps the pupil still', async () => {
+    await secret(rp);
+    assert.equal(await mode(rp), 'evil');
+    const box = await rp.$eval('.calculator__eye', (e) => e.getBoundingClientRect().toJSON());
+    await rp.mouse.move(box.x - 300, box.y + box.height / 2);
+    await rp.waitForTimeout(800);
+    const tracked = await pupilOffset(rp);
+    await rp.waitForTimeout(3200);
+    const idle = await pupilOffset(rp);
+    assert.deepEqual(tracked, { x: 0, y: 0 });
+    assert.deepEqual(idle, { x: 0, y: 0 });
+    assert.deepEqual(reducedErrors, []);
+  });
+
+  await reduced.close();
 
   await browser.close();
 

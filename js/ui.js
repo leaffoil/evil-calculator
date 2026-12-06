@@ -2,6 +2,7 @@
 import { BUTTONS, actionKey } from './buttons.js';
 import { DEFAULT_LAYOUT, validateLayout } from './layout.js';
 import { aggressionPercent, aggressionState } from './aggression.js';
+import { PUPIL_PROFILES, DEFAULT_PUPIL_PROFILE, clampPupil, easePupil, idleDelay, idleTarget } from './pupil.js';
 
 /** How long a taunt stays on screen before fading out. */
 const TAUNT_VISIBLE_MS = 2000;
@@ -129,6 +130,136 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
   card.append(bar, aggression, display, pad);
   root.replaceChildren(card);
 
+  // ---------- Pupil motion: eased tracking + randomized idle drift ----------
+  const pupil = eye.querySelector('.calculator__eye-pupil');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const look = { x: 0, y: 0 };
+  const lookTarget = { x: 0, y: 0 };
+  let lookFrame = null;
+  let lookLast = 0;
+  let idleTimer = null;
+  let lookRadius = 0;
+
+  function pupilProfile() {
+    return PUPIL_PROFILES[aggression.dataset.state] || DEFAULT_PUPIL_PROFILE;
+  }
+
+  /** Cache the largest offset that keeps the whole pupil inside the eye. */
+  function measurePupil() {
+    const eyeBox = eye.getBoundingClientRect();
+    const pupilBox = pupil.getBoundingClientRect();
+    lookRadius = Math.max(0, Math.min(
+      (eyeBox.width - pupilBox.width) / 2,
+      (eyeBox.height - pupilBox.height) / 2,
+    ) - 0.5);
+  }
+
+  function paintPupil() {
+    eye.style.setProperty('--look-x', `${look.x.toFixed(2)}px`);
+    eye.style.setProperty('--look-y', `${look.y.toFixed(2)}px`);
+  }
+
+  function stopLook() {
+    if (lookFrame !== null) cancelAnimationFrame(lookFrame);
+    lookFrame = null;
+    lookLast = 0;
+  }
+
+  function clearIdle() {
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+
+  function resetPupil() {
+    stopLook();
+    clearIdle();
+    look.x = 0;
+    look.y = 0;
+    lookTarget.x = 0;
+    lookTarget.y = 0;
+    paintPupil();
+  }
+
+  function stepLook(now) {
+    lookFrame = null;
+    if (!card.hasAttribute('data-mode') || reducedMotion.matches) {
+      resetPupil();
+      return;
+    }
+    const dt = lookLast === 0 ? 16 : Math.min(50, now - lookLast);
+    lookLast = now;
+    const next = easePupil(look, lookTarget, pupilProfile().tau, dt);
+    look.x = next.x;
+    look.y = next.y;
+    paintPupil();
+    if (Math.hypot(lookTarget.x - look.x, lookTarget.y - look.y) > 0.08) {
+      lookFrame = requestAnimationFrame(stepLook);
+    } else {
+      look.x = lookTarget.x;
+      look.y = lookTarget.y;
+      paintPupil();
+    }
+  }
+
+  function startLook() {
+    if (lookFrame !== null || !card.hasAttribute('data-mode')) return;
+    if (reducedMotion.matches) {
+      resetPupil();
+      return;
+    }
+    lookLast = 0;
+    lookFrame = requestAnimationFrame(stepLook);
+  }
+
+  function scheduleIdle() {
+    clearIdle();
+    if (!card.hasAttribute('data-mode') || reducedMotion.matches) return;
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      if (!card.hasAttribute('data-mode') || reducedMotion.matches) return;
+      const next = idleTarget(Math.random, lookRadius * pupilProfile().idleReach);
+      lookTarget.x = next.x;
+      lookTarget.y = next.y;
+      startLook();
+      scheduleIdle();
+    }, idleDelay(Math.random));
+  }
+
+  function onPointerMove(event) {
+    if (!card.hasAttribute('data-mode') || reducedMotion.matches) return;
+    // Any cursor movement postpones the next idle drift, even a tiny one.
+    scheduleIdle();
+    const box = eye.getBoundingClientRect();
+    const radius = lookRadius * pupilProfile().reach;
+    const nx = (event.clientX - (box.left + box.width / 2)) / (box.width / 2);
+    const ny = (event.clientY - (box.top + box.height / 2)) / (box.height / 2);
+    const next = clampPupil(nx * radius, ny * radius, radius);
+    if (Math.hypot(next.x - lookTarget.x, next.y - lookTarget.y) < 0.4) return;
+    lookTarget.x = next.x;
+    lookTarget.y = next.y;
+    startLook();
+  }
+
+  function onMotionPreferenceChange() {
+    if (reducedMotion.matches) resetPupil();
+    else if (card.hasAttribute('data-mode')) scheduleIdle();
+  }
+
+  function destroyPupil() {
+    resetPupil();
+    document.removeEventListener('pointermove', onPointerMove);
+    reducedMotion.removeEventListener('change', onMotionPreferenceChange);
+    window.removeEventListener('pagehide', onPageHide);
+  }
+
+  function onPageHide(event) {
+    if (!event.persisted) destroyPupil(); // keep listeners when bfcache restores the page
+  }
+
+  document.addEventListener('pointermove', onPointerMove);
+  reducedMotion.addEventListener('change', onMotionPreferenceChange);
+  window.addEventListener('pagehide', onPageHide);
+
   // Start exactly like Stage 1: normal layout and no evil UI at all.
   setLayout(DEFAULT_LAYOUT, { animate: false });
   setModeUI('normal');
@@ -144,8 +275,8 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
       return;
     }
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const doAnimate = animate && !reducedMotion;
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const doAnimate = animate && !prefersReduced;
 
     // FLIP: first — record current positions.
     const first = new Map();
@@ -190,8 +321,14 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
 
   /** Show or hide the Evil-only UI and set the card attribute. */
   function setModeUI(mode) {
-    if (mode === 'evil') card.setAttribute('data-mode', 'evil');
-    else card.removeAttribute('data-mode');
+    if (mode === 'evil') {
+      card.setAttribute('data-mode', 'evil');
+      measurePupil();
+      scheduleIdle();
+    } else {
+      card.removeAttribute('data-mode');
+      resetPupil();
+    }
   }
 
   /** Update the chaos counter display. */
@@ -211,24 +348,6 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
     meter.setAttribute('aria-valuenow', String(percent));
     meter.setAttribute('aria-valuetext', `${percent}% ${state.label}`);
   }
-
-  // Pupil tracking. One frame at a time keeps pointer movement cheap; the
-  // range grows with aggression so a calm eye only peeks, an angry one follows.
-  let lookFrame = null;
-  document.addEventListener('pointermove', (event) => {
-    if (!card.hasAttribute('data-mode') || lookFrame !== null) return;
-    const { clientX, clientY } = event;
-    lookFrame = requestAnimationFrame(() => {
-      lookFrame = null;
-      const box = eye.getBoundingClientRect();
-      const state = aggression.dataset.state;
-      const range = state === 'calm' ? 1.5 : state === 'suspicious' ? 2.5 : 3.5;
-      const dx = Math.max(-1, Math.min(1, (clientX - (box.left + box.width / 2)) / (box.width / 2)));
-      const dy = Math.max(-1, Math.min(1, (clientY - (box.top + box.height / 2)) / (box.height / 2)));
-      eye.style.setProperty('--look-x', `${(dx * range).toFixed(1)}px`);
-      eye.style.setProperty('--look-y', `${(dy * range).toFixed(1)}px`);
-    });
-  });
 
   /** Reflect the saved mute state on the speaker button. */
   function setMuted(muted) {
