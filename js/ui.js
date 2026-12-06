@@ -1,6 +1,7 @@
 // Builds the calculator DOM and renders views into it.
 import { BUTTONS, actionKey } from './buttons.js';
 import { DEFAULT_LAYOUT, validateLayout } from './layout.js';
+import { aggressionPercent, aggressionState } from './aggression.js';
 
 /** How long a taunt stays on screen before fading out. */
 const TAUNT_VISIBLE_MS = 2000;
@@ -27,7 +28,7 @@ function makeEvilLayout() {
  * @param {HTMLElement} root
  * @param {{ onAction: function, onResetLayout: function, onToggleMute: function }} opts
  * @returns {object} API: render, flash, setLayout, setModeUI, updateChaosCounter,
- *                       playTransition, setMuted, elements
+ *                       updateAggression, playTransition, setMuted, elements
  */
 export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
   const card = el('section', 'calculator', { 'aria-label': 'Calculator' });
@@ -68,6 +69,25 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
   evilControls.append(indicator, chaosCounter, muteBtn, resetBtn);
   bar.append(title, evilControls);
 
+  // Evil-only aggression strip: eye, bar, status label. It sits in normal flow
+  // between the header and display, so it never covers the display or keys.
+  const aggression = el('div', 'calculator__aggression');
+  const eye = el('span', 'calculator__eye', { 'aria-hidden': 'true' });
+  eye.innerHTML =
+    '<span class="calculator__eye-pupil"></span><span class="calculator__eye-lid"></span>';
+  const meter = el('div', 'aggression-meter', {
+    role: 'progressbar',
+    'aria-label': 'Aggression',
+    'aria-valuemin': '0',
+    'aria-valuemax': '100',
+    'aria-valuenow': '0',
+  });
+  const meterFill = el('div', 'aggression-meter__fill');
+  meter.append(meterFill);
+  const aggressionLabel = el('span', 'calculator__aggression-label', { 'aria-live': 'polite' });
+  aggressionLabel.textContent = 'CALM';
+  aggression.append(eye, meter, aggressionLabel);
+
   const display = el('div', 'display');
   const expressionLine = el('div', 'display__expression', { 'aria-hidden': 'true' });
   const valueLine = el('output', 'display__value', { 'aria-live': 'polite', 'aria-atomic': 'true' });
@@ -106,7 +126,7 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
     pad.append(button);
   }
 
-  card.append(bar, display, pad);
+  card.append(bar, aggression, display, pad);
   root.replaceChildren(card);
 
   // Start exactly like Stage 1: normal layout and no evil UI at all.
@@ -178,6 +198,37 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
   function updateChaosCounter(count) {
     chaosCounter.textContent = String(count);
   }
+
+  let lastAggression = null;
+
+  /** Reflect the derived aggression on the eye, bar and label. */
+  function updateAggression(percent, state) {
+    if (percent === lastAggression) return;
+    lastAggression = percent;
+    aggression.dataset.state = state.key;
+    aggressionLabel.textContent = state.label;
+    meterFill.style.width = `${percent}%`;
+    meter.setAttribute('aria-valuenow', String(percent));
+    meter.setAttribute('aria-valuetext', `${percent}% ${state.label}`);
+  }
+
+  // Pupil tracking. One frame at a time keeps pointer movement cheap; the
+  // range grows with aggression so a calm eye only peeks, an angry one follows.
+  let lookFrame = null;
+  document.addEventListener('pointermove', (event) => {
+    if (!card.hasAttribute('data-mode') || lookFrame !== null) return;
+    const { clientX, clientY } = event;
+    lookFrame = requestAnimationFrame(() => {
+      lookFrame = null;
+      const box = eye.getBoundingClientRect();
+      const state = aggression.dataset.state;
+      const range = state === 'calm' ? 1.5 : state === 'suspicious' ? 2.5 : 3.5;
+      const dx = Math.max(-1, Math.min(1, (clientX - (box.left + box.width / 2)) / (box.width / 2)));
+      const dy = Math.max(-1, Math.min(1, (clientY - (box.top + box.height / 2)) / (box.height / 2)));
+      eye.style.setProperty('--look-x', `${(dx * range).toFixed(1)}px`);
+      eye.style.setProperty('--look-y', `${(dy * range).toFixed(1)}px`);
+    });
+  });
 
   /** Reflect the saved mute state on the speaker button. */
   function setMuted(muted) {
@@ -278,6 +329,7 @@ export function createUI(root, { onAction, onResetLayout, onToggleMute }) {
     setLayout,
     setModeUI,
     updateChaosCounter,
+    updateAggression,
     playTransition,
     setMuted,
     showTaunt,

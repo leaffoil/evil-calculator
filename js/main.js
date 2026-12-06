@@ -11,6 +11,7 @@ import { createSequenceDetector, SECRET_WINDOW_MS } from './secret.js';
 import { createSoundSystem } from './sound.js';
 import { createTauntPicker } from './taunts.js';
 import { DEFAULT_LAYOUT } from './layout.js';
+import { AGGRESSION_PER_DODGE, aggressionPercent, aggressionState } from './aggression.js';
 
 const calculator = createCalculator();
 
@@ -20,6 +21,10 @@ let currentLayout = null; // Map used only in Evil Mode
 let evilModeOn = false;
 let chaosTotal = 0;
 let skipNextTick = false; // fake/pity sounds replace the generic press tick
+let recoveryTimer = null;
+
+/** Inactivity window before one dodge's worth of aggression fades. */
+const RECOVERY_MS = 3000;
 
 const secret = createSequenceDetector({ key: '6', count: 6, windowMs: SECRET_WINDOW_MS });
 const sound = createSoundSystem();
@@ -35,10 +40,40 @@ const ui = createUI(document.getElementById('app'), {
 });
 ui.setMuted(sound.muted);
 
+/** Write the one chaos value to the counter and the derived aggression bar. */
+function setChaos(next) {
+  chaosTotal = Math.min(100, Math.max(0, next));
+  ui.updateChaosCounter(chaosTotal);
+  const percent = aggressionPercent(chaosTotal);
+  ui.updateAggression(percent, aggressionState(percent));
+}
+
+/** Restart the inactivity countdown; one dodge's worth fades per quiet window. */
+function noteActivity() {
+  if (!evilModeOn) return;
+  if (recoveryTimer !== null) clearInterval(recoveryTimer);
+  recoveryTimer = setInterval(() => {
+    if (chaosTotal > 0) setChaos(chaosTotal - AGGRESSION_PER_DODGE);
+  }, RECOVERY_MS);
+}
+
+function stopRecovery() {
+  if (recoveryTimer !== null) {
+    clearInterval(recoveryTimer);
+    recoveryTimer = null;
+  }
+}
+
 /** The single path for calculator actions (on-screen clicks and keyboard). */
 function handleAction(action) {
   const view = calculator.dispatch(action);
   ui.render(view);
+
+  // A press that actually registers calms the calculator down a little.
+  if (evilModeOn) {
+    if (chaosTotal > 0) setChaos(chaosTotal - AGGRESSION_PER_DODGE);
+    noteActivity();
+  }
 
   // Sound is a side effect only — it never influences the calculator result.
   if (view.isError) {
@@ -80,8 +115,10 @@ function switchMode(mode) {
     ui.setLayout(DEFAULT_LAYOUT, { animate: false });
   }
 
-  ui.updateChaosCounter(chaosTotal);
+  setChaos(0);
   ui.setModeUI(mode);
+  if (toEvil) noteActivity();
+  else stopRecovery();
   ui.playTransition(toEvil);
   sound.play(toEvil ? 'enterEvil' : 'leaveEvil');
 
@@ -94,6 +131,7 @@ function switchMode(mode) {
 
 /** Process one press in Evil Mode before the click fires. */
 function processEvilPress(buttonId) {
+  noteActivity();
   const result = evilModule.roll(currentLayout, buttonId);
   currentLayout = result.layout;
 
@@ -114,15 +152,15 @@ function processEvilPress(buttonId) {
 
   // Only actual dodges bump the chaos counter (not fake, not pity goThrough).
   if (!result.registers && result.move !== 'fake') {
-    chaosTotal++;
-    ui.updateChaosCounter(chaosTotal);
+    setChaos(chaosTotal + AGGRESSION_PER_DODGE);
   }
 
-  // React to what just happened. Milestones see the updated chaos total.
+  // React to what just happened. Milestones stay keyed to dodge count, so the
+  // aggression percentage is converted back to dodge-equivalents for taunts.
   const taunt = taunts.pick({
     move: result.move,
     pityTriggered: result.pityTriggered,
-    chaosTotal,
+    chaosTotal: chaosTotal / AGGRESSION_PER_DODGE,
   });
   if (taunt) ui.showTaunt(taunt);
 

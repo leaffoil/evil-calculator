@@ -224,6 +224,100 @@
   touch-action: manipulation;
 }
 
+/* ---------- Aggression (Evil only) ---------- */
+
+.calculator__aggression {
+  --aggression-color: var(--aggression-calm);
+
+  display: none;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  margin: 0 4px 6px;
+}
+.calculator[data-mode="evil"] .calculator__aggression {
+  display: flex;
+}
+.calculator[data-mode="evil"] .display {
+  margin-bottom: 12px; /* keep the strip inside short mobile screens */
+}
+
+.calculator__aggression[data-state="suspicious"] { --aggression-color: var(--aggression-suspicious); }
+.calculator__aggression[data-state="alert"]      { --aggression-color: var(--aggression-alert); }
+.calculator__aggression[data-state="hostile"]    { --aggression-color: var(--aggression-hostile); }
+.calculator__aggression[data-state="furious"]    { --aggression-color: var(--aggression-furious); }
+
+/* The eye never disappears; it just sleeps behind a lower lid when calm. */
+.calculator__eye {
+  position: relative;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  overflow: hidden;
+  border-radius: 50% / 55%;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--aggression-color);
+}
+.calculator__eye-pupil {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--aggression-color);
+  transform: translate(var(--look-x, 0), var(--look-y, 0));
+  transition: transform 140ms ease;
+}
+.calculator__eye-lid {
+  position: absolute;
+  top: -1px;
+  left: -2px;
+  right: -2px;
+  height: var(--lid, 50%);
+  background: var(--body-bg);
+  border-bottom: 1.5px solid var(--aggression-color);
+  border-radius: 0 0 60% 60%;
+  animation: eye-blink 7s infinite;
+}
+.calculator__aggression[data-state="calm"] .calculator__eye-lid { --lid: 62%; animation-duration: 8s; }
+.calculator__aggression[data-state="suspicious"] .calculator__eye-lid { --lid: 42%; animation-duration: 6s; }
+.calculator__aggression[data-state="alert"] .calculator__eye-lid { --lid: 26%; animation-duration: 5s; }
+.calculator__aggression[data-state="hostile"] .calculator__eye-lid { --lid: 14%; animation-duration: 4s; }
+.calculator__aggression[data-state="furious"] .calculator__eye-lid { --lid: 6%; animation-duration: 3s; }
+
+@keyframes eye-blink {
+  0%, 90%, 100% { height: var(--lid, 50%); }
+  93%, 96% { height: 100%; }
+}
+
+.aggression-meter {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--aggression-track);
+}
+.aggression-meter__fill {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--aggression-color);
+  transition: width 280ms ease, background-color 280ms ease;
+}
+.calculator__aggression-label {
+  flex: 0 0 auto;
+  min-width: 4.6em;
+  text-align: right;
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: var(--aggression-color);
+}
+
 /* Brief shake / red flash when a key dodges a press */
 .key.evil-dodged {
   animation: evil-dodge 250ms ease;

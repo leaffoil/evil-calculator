@@ -289,6 +289,70 @@ async function check(name, fn) {
     assert.equal(await page.locator('.calculator__reset-layout').isVisible(), true);
   });
 
+  await check('aggression: bar, label and eye appear calm on entry', async () => {
+    const a = await page.evaluate(() => {
+      const strip = document.querySelector('.calculator__aggression');
+      return {
+        visible: getComputedStyle(strip).display !== 'none',
+        state: strip.dataset.state,
+        label: strip.querySelector('.calculator__aggression-label').textContent,
+        percent: Number(document.querySelector('.aggression-meter').getAttribute('aria-valuenow')),
+        eyeWidth: document.querySelector('.calculator__eye').getBoundingClientRect().width,
+      };
+    });
+    assert.equal(a.visible, true);
+    assert.equal(a.state, 'calm');
+    assert.equal(a.label, 'CALM');
+    assert.equal(a.percent, 0);
+    assert.ok(a.eyeWidth > 0, 'eye is visible at zero aggression');
+  });
+
+  await check('aggression: all five states render as dodges pile up', async () => {
+    const seen = new Set();
+    for (let i = 0; i < 120; i++) {
+      await page.dispatchEvent('[data-id="digit-7"]', 'pointerdown', { bubbles: true });
+      seen.add(await page.$eval('.calculator__aggression', (e) => e.dataset.state));
+    }
+    assert.deepEqual([...seen].sort(), ['alert', 'calm', 'furious', 'hostile', 'suspicious']);
+    const final = await page.evaluate(() => ({
+      percent: Number(document.querySelector('.aggression-meter').getAttribute('aria-valuenow')),
+      label: document.querySelector('.calculator__aggression-label').textContent,
+      state: document.querySelector('.calculator__aggression').dataset.state,
+      eyeWidth: document.querySelector('.calculator__eye').getBoundingClientRect().width,
+    }));
+    assert.equal(final.percent, 100);
+    assert.equal(final.state, 'furious');
+    assert.equal(final.label, 'FURIOUS');
+    assert.ok(final.eyeWidth > 0, 'eye stays visible at full aggression');
+  });
+
+  await check('aggression: fades when idle and recovers on interaction', async () => {
+    const before = Number(await page.getAttribute('.aggression-meter', 'aria-valuenow'));
+    await page.waitForTimeout(3400);
+    const idle = Number(await page.getAttribute('.aggression-meter', 'aria-valuenow'));
+    assert.ok(idle < before, `idle aggression should fade (${before} -> ${idle})`);
+    await page.keyboard.press('Escape');
+    const after = Number(await page.getAttribute('.aggression-meter', 'aria-valuenow'));
+    assert.ok(after < idle, `a registered press should calm further (${idle} -> ${after})`);
+  });
+
+  await check('aggression: strip sits between header and display without overlap', async () => {
+    const box = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      return {
+        strip: r('.calculator__aggression'),
+        bar: r('.calculator__bar'),
+        display: r('.display'),
+        pad: r('.keypad'),
+        card: r('.calculator'),
+      };
+    });
+    assert.ok(box.strip.top >= box.bar.bottom - 0.5);
+    assert.ok(box.strip.bottom <= box.display.top + 0.5);
+    assert.ok(box.strip.left >= box.card.left && box.strip.right <= box.card.right);
+    assert.ok(box.strip.bottom <= box.pad.top);
+  });
+
   await check('Evil Mode: digit-0 is single-width with exactly one empty cell', async () => {
     const layout = await readLayout(page);
     assert.equal(Object.keys(layout).length, 19);
@@ -450,6 +514,26 @@ async function check(name, fn) {
       assert.equal(await mp.locator('.calculator__chaos-counter').isVisible(), true);
       assertValidLayout(await readLayout(mp));
       assert.ok(await layoutInsideCard(mp));
+    });
+
+    await check(`mobile ${tag}: aggression strip fits and clears the controls`, async () => {
+      const info = await mp.evaluate(() => {
+        const strip = document.querySelector('.calculator__aggression');
+        const r = strip.getBoundingClientRect();
+        return {
+          visible: getComputedStyle(strip).display !== 'none',
+          left: r.left,
+          right: r.right,
+          bottom: r.bottom,
+          displayTop: document.querySelector('.display').getBoundingClientRect().top,
+          padTop: document.querySelector('.keypad').getBoundingClientRect().top,
+          width: window.innerWidth,
+        };
+      });
+      assert.equal(info.visible, true);
+      assert.ok(info.left >= 0 && info.right <= info.width, 'strip stays on screen');
+      assert.ok(info.bottom <= info.displayTop + 0.5, 'strip clears the display');
+      assert.ok(info.bottom <= info.padTop, 'strip clears the keypad');
     });
 
     await check(`mobile ${tag}: Evil Mode stays valid after 100 taps`, async () => {

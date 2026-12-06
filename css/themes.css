@@ -33,6 +33,13 @@
   --taunt-fg: #1d2326;
   --taunt-border: rgba(29, 35, 38, 0.14);
 
+  --aggression-track: rgba(29, 35, 38, 0.16);
+  --aggression-calm: #8a9a93;
+  --aggression-suspicious: #d99a00;
+  --aggression-alert: #ef7d1a;
+  --aggression-hostile: #e03131;
+  --aggression-furious: #b5121b;
+
   --transition-fast: 120ms ease;
 }
 
@@ -56,4 +63,6 @@
   --taunt-bg: #ffe3e3;
   --taunt-fg: #5a1212;
   --taunt-border: rgba(255, 227, 227, 0.35);
+
+  --aggression-track: rgba(90, 18, 18, 0.18);
 }
